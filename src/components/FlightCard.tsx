@@ -3,9 +3,10 @@ import type { Flight, AvailableFlight } from '../types/flight'
 
 interface FlightCardProps {
     flight: Flight | AvailableFlight
+    onBook?: (flight: AvailableFlight) => void
 }
 
-export default function FlightCard({ flight }: FlightCardProps) {
+export default function FlightCard({ flight, onBook }: FlightCardProps) {
     const status = 'status' in flight ? flight.status : 'AVAILABLE'
 
     return (
@@ -48,6 +49,16 @@ export default function FlightCard({ flight }: FlightCardProps) {
                 <p className="text-xl font-bold text-blue-600">
                     {flight.price.toFixed(2)}
                 </p>
+
+                {onBook && status === 'AVAILABLE' && (
+                    <button
+                        type="button"
+                        onClick={() => onBook(flight)}
+                        className="mt-4 w-full rounded-lg bg-blue-600 px-4 py-3 font-medium text-white transition-colors hover:bg-blue-700"
+                    >
+                        Book Flight
+                    </button>
+                )}
             </div>
         </article>
     )

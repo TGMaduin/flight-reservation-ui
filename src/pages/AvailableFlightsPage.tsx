@@ -1,14 +1,30 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, LoaderCircle } from 'lucide-react'
+import {
+    AlertCircle,
+    CheckCircle,
+    LoaderCircle,
+} from 'lucide-react'
 
 import FlightCard from '../components/FlightCard'
-import { getAvailableFlights } from '../services/flightApi'
-import type { AvailableFlight } from '../types/flight'
+import BookingForm from '../components/BookingForm'
+import { bookFlight, getAvailableFlights } from '../services/flightApi'
+
+import type {
+    AvailableFlight,
+    BookFlightRequest,
+    FlightBooking,
+} from '../types/flight'
 
 export default function AvailableFlightsPage() {
     const [flights, setFlights] = useState<AvailableFlight[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+
+    const [selectedFlight, setSelectedFlight] =
+        useState<AvailableFlight | null>(null)
+
+    const [confirmedBooking, setConfirmedBooking] =
+        useState<FlightBooking | null>(null)
 
     useEffect(() => {
         let active = true
@@ -38,6 +54,28 @@ export default function AvailableFlightsPage() {
         }
     }, [])
 
+    function handleSelectFlight(flight: AvailableFlight) {
+        setSelectedFlight(flight)
+        setConfirmedBooking(null)
+    }
+
+    async function handleBooking(booking: BookFlightRequest) {
+        if (!selectedFlight) return
+
+        const result = await bookFlight(selectedFlight.id, booking)
+
+        setFlights((currentFlights) =>
+            currentFlights.filter((flight) => flight.id !== result.id)
+        )
+
+        setConfirmedBooking(result)
+        setSelectedFlight(null)
+    }
+
+    function handleCancel() {
+        setSelectedFlight(null)
+    }
+
     return (
         <section>
             <div className="mb-8">
@@ -49,6 +87,42 @@ export default function AvailableFlightsPage() {
                 </p>
             </div>
 
+            {confirmedBooking && (
+                <div
+                    role="status"
+                    className="mb-6 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-5 text-green-800"
+                >
+                    <CheckCircle size={24} className="shrink-0" />
+
+                    <div>
+                        <h2 className="font-bold">
+                            Booking Confirmed!
+                        </h2>
+
+                        <p className="mt-1">
+                            {confirmedBooking.passengerName}, your flight{' '}
+                            {confirmedBooking.flightNumber} to{' '}
+                            {confirmedBooking.destination} has been booked.
+                        </p>
+
+                        <p className="mt-2 text-sm">
+                            Confirmation email: {confirmedBooking.passengerEmail}
+                        </p>
+                    </div>
+                </div>
+            )}
+
+            {selectedFlight && (
+                <div className="mb-8 max-w-xl">
+                    <BookingForm
+                        key={selectedFlight.id}
+                        flight={selectedFlight}
+                        onSubmit={handleBooking}
+                        onCancel={handleCancel}
+                    />
+                </div>
+            )}
+
             {loading && (
                 <div className="flex items-center gap-2 text-slate-600">
                     <LoaderCircle className="animate-spin" size={20} />
@@ -57,7 +131,10 @@ export default function AvailableFlightsPage() {
             )}
 
             {error && (
-                <div className="flex items-center gap-2 rounded-lg bg-red-50 p-4 text-red-700">
+                <div
+                    role="alert"
+                    className="flex items-center gap-2 rounded-lg bg-red-50 p-4 text-red-700"
+                >
                     <AlertCircle size={20} />
                     {error}
                 </div>
@@ -72,7 +149,11 @@ export default function AvailableFlightsPage() {
             {!loading && !error && flights.length > 0 && (
                 <div className="grid gap-4 md:grid-cols-2">
                     {flights.map((flight) => (
-                        <FlightCard key={flight.id} flight={flight} />
+                        <FlightCard
+                            key={flight.id}
+                            flight={flight}
+                            onBook={handleSelectFlight}
+                        />
                     ))}
                 </div>
             )}
