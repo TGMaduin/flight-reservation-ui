@@ -1,5 +1,5 @@
 
-import { useState, type FormEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
 import {
     AlertCircle,
     CheckCircle,
@@ -27,7 +27,7 @@ export default function BookingsPage() {
     const [cancellingId, setCancellingId] = useState<number | null>(null)
     const [confirmId, setConfirmId] = useState<number | null>(null)
 
-    async function handleSearch(event: FormEvent<HTMLFormElement>) {
+    async function handleSearch(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault()
 
         const searchEmail = email.trim()
@@ -44,8 +44,12 @@ export default function BookingsPage() {
             setBookings(data)
             setSearchedEmail(searchEmail)
             setSearched(true)
-        } catch {
-            setError('Unable to retrieve bookings. Please try again.')
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to retrieve bookings. Please try again.'
+            )
         } finally {
             setLoading(false)
         }
@@ -66,8 +70,12 @@ export default function BookingsPage() {
             setSuccess(
                 `Flight ${booking.flightNumber} to ${booking.destination} has been cancelled.`
             )
-        } catch {
-            setError('Unable to cancel booking. Please try again.')
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to cancel booking. Please try again.'
+            )
         } finally {
             setCancellingId(null)
             setConfirmId(null)

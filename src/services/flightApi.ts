@@ -7,9 +7,29 @@ import type {
 
 const API_BASE_URL = 'http://localhost:8080/api/flights'
 
+async function getErrorMessage(response: Response): Promise<string> {
+    try {
+        const data: unknown = await response.json()
+
+        if (typeof data === 'object' && data !== null) {
+            if ('message' in data && typeof data.message === 'string') {
+                return data.message
+            }
+
+            if ('detail' in data && typeof data.detail === 'string') {
+                return data.detail
+            }
+        }
+    } catch {
+        // The response may not contain a JSON error body.
+    }
+
+    return `Request failed with status ${response.status}`
+}
+
 async function handleResponse<T>(response: Response): Promise<T> {
     if (!response.ok) {
-        throw new Error(`API request failed: ${response.status}`)
+        throw new Error(await getErrorMessage(response))
     }
 
     return response.json() as Promise<T>
@@ -62,6 +82,6 @@ export async function cancelBooking(
     )
 
     if (!response.ok) {
-        throw new Error(`Cancellation failed: ${response.status}`)
+        throw new Error(await getErrorMessage(response))
     }
 }

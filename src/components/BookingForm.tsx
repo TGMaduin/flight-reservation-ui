@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+
+import { useState, type SubmitEvent } from 'react'
 import { AlertCircle, LoaderCircle, X } from 'lucide-react'
 
 import type { AvailableFlight, BookFlightRequest } from '../types/flight'
@@ -19,8 +20,7 @@ export default function BookingForm({
     const [submitting, setSubmitting] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
-    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault()
+    async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {        event.preventDefault()
 
         setSubmitting(true)
         setError(null)
@@ -30,8 +30,12 @@ export default function BookingForm({
                 passengerName: passengerName.trim(),
                 passengerEmail: passengerEmail.trim(),
             })
-        } catch {
-            setError('Unable to complete booking. Please try again.')
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to complete booking. Please try again.'
+            )
         } finally {
             setSubmitting(false)
         }
