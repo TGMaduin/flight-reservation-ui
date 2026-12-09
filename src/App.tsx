@@ -4,6 +4,7 @@ import { Plane, CalendarDays, Ticket } from 'lucide-react'
 import FlightsPage from './pages/FlightsPage'
 import AvailableFlightsPage from './pages/AvailableFlightsPage'
 import BookingsPage from './pages/BookingsPage'
+import ChatWidget from './components/ChatWidget'
 
 const navigation = [
     { path: '/', label: 'All Flights', icon: Plane },
@@ -19,9 +20,10 @@ function App() {
                     <div className="mx-auto max-w-6xl px-6 py-5">
                         <div className="flex items-center gap-3">
                             <Plane size={28} />
+
                             <span className="text-xl font-bold">
-                Flight Reservation
-              </span>
+                                Flight Reservation
+                            </span>
                         </div>
 
                         <nav className="mt-6 flex flex-wrap gap-2">
@@ -49,10 +51,18 @@ function App() {
                 <main className="mx-auto max-w-6xl px-6 py-10">
                     <Routes>
                         <Route path="/" element={<FlightsPage />} />
-                        <Route path="/available" element={<AvailableFlightsPage />} />
-                        <Route path="/bookings" element={<BookingsPage />} />
+                        <Route
+                            path="/available"
+                            element={<AvailableFlightsPage />}
+                        />
+                        <Route
+                            path="/bookings"
+                            element={<BookingsPage />}
+                        />
                     </Routes>
                 </main>
+
+                <ChatWidget />
             </div>
         </BrowserRouter>
     )
