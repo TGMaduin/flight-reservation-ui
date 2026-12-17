@@ -1,9 +1,15 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Search } from 'lucide-react'
 import BookingCard from '../components/BookingCard'
 import { cancelBooking, getBookingsByEmail } from '../services/flightApi'
+import { subscribeToBookingChanges } from '../services/bookingEvents'
 import type { Booking, BookingStatus } from '../types/flight'
+
+interface BookingSearch {
+    email: string
+    status: BookingStatus | ''
+}
 
 export default function BookingsPage() {
     const [email, setEmail] = useState('')
@@ -16,28 +22,66 @@ export default function BookingsPage() {
     const [feedback, setFeedback] = useState('')
     const [error, setError] = useState('')
     const busy = useRef(false)
+    const activeSearch = useRef<BookingSearch | null>(null)
+    const refreshQueued = useRef(false)
+    const mounted = useRef(false)
 
-    async function handleSearch(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault()
-        if (busy.current || !email.trim()) return
+    const loadBookings = useCallback(async (request: BookingSearch, clearResults = false) => {
+        if (busy.current || !mounted.current) return
         busy.current = true
+        activeSearch.current = request
         setLoading(true)
-        setError('')
-        setFeedback('')
         setConfirmReference(null)
-        setSearchedEmail('')
-        setBookings([])
+        if (clearResults) {
+            setFeedback('')
+            setSearchedEmail('')
+            setBookings([])
+        }
+
         try {
-            const data = await getBookingsByEmail(email.trim(), status || undefined)
-            setBookings(data)
-            setSearchedEmail(email.trim())
-            setSearchedStatus(status)
-        } catch (error) {
-            setError(error instanceof Error ? error.message : 'Unable to find bookings.')
+            do {
+                refreshQueued.current = false
+                setError('')
+                try {
+                    const data = await getBookingsByEmail(request.email, request.status || undefined)
+                    if (!mounted.current) return
+                    setBookings(data)
+                    setSearchedEmail(request.email)
+                    setSearchedStatus(request.status)
+                } catch (error) {
+                    if (!mounted.current) return
+                    setError(error instanceof Error ? error.message : 'Unable to find bookings.')
+                    setSearchedEmail('')
+                    setBookings([])
+                }
+            } while (refreshQueued.current && mounted.current)
         } finally {
             busy.current = false
-            setLoading(false)
+            if (mounted.current) setLoading(false)
         }
+    }, [])
+
+    useEffect(() => {
+        mounted.current = true
+        const unsubscribe = subscribeToBookingChanges(() => {
+            const request = activeSearch.current
+            if (!request) return
+            if (busy.current) {
+                refreshQueued.current = true
+            } else {
+                void loadBookings(request)
+            }
+        })
+        return () => {
+            mounted.current = false
+            unsubscribe()
+        }
+    }, [loadBookings])
+
+    function handleSearch(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        if (busy.current || !email.trim()) return
+        void loadBookings({ email: email.trim(), status }, true)
     }
 
     async function handleCancellation(booking: Booking) {
@@ -48,19 +92,26 @@ export default function BookingsPage() {
         setFeedback('')
         try {
             const cancelled = await cancelBooking(booking.bookingReference, searchedEmail)
+            if (!mounted.current) return
             setBookings(previous => searchedStatus === 'CONFIRMED'
                 ? previous.filter(b => b.bookingReference !== cancelled.bookingReference)
                 : previous.map(b => b.bookingReference === cancelled.bookingReference ? cancelled : b))
             setFeedback('Booking ' + cancelled.bookingReference + ' has been cancelled. Its seats are available again.')
         } catch (error) {
+            if (!mounted.current) return
             setError((error instanceof Error ? error.message : 'Unable to cancel booking.') +
                 ' Search again to check the booking status.')
             setSearchedEmail('')
             setBookings([])
         } finally {
-            setConfirmReference(null)
             busy.current = false
-            setLoading(false)
+            if (mounted.current) {
+                setConfirmReference(null)
+                setLoading(false)
+                if (refreshQueued.current && activeSearch.current) {
+                    void loadBookings(activeSearch.current)
+                }
+            }
         }
     }
 

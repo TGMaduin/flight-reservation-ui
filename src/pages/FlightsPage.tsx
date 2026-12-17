@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LoaderCircle, Plane } from 'lucide-react'
 import FlightFilters from '../components/FlightFilters'
 import FlightCard from '../components/FlightCard'
 import FlightDateNavigation from '../components/FlightDateNavigation'
 import BookingForm from '../components/BookingForm'
 import { getAirports, getAirlines, getAircraftTypes, getCalendar, searchFlights } from '../services/flightApi'
+import { subscribeToBookingChanges } from '../services/bookingEvents'
 import { initialFilters } from '../types/flightFilters'
 import type { FlightFilterValues } from '../types/flightFilters'
 import type { Airport, Airline, Booking, CalendarPrice, FlightSearchResponse, FlightSearchResult } from '../types/flight'
@@ -25,6 +26,9 @@ export default function FlightsPage() {
     const [selectedFlight, setSelectedFlight] = useState<FlightSearchResult | null>(null)
     const [booking, setBooking] = useState<Booking | null>(null)
     const busy = useRef(false)
+    const activeSearch = useRef<FlightFilterValues | null>(null)
+    const refreshQueued = useRef(false)
+    const mounted = useRef(false)
 
     useEffect(() => {
         let active = true
@@ -40,36 +44,70 @@ export default function FlightsPage() {
         return () => { active = false }
     }, [])
 
-    async function runSearch(criteria: FlightFilterValues, page = 0, refreshCalendar = true) {
-        if (busy.current) return
+    const runSearch = useCallback(async (criteria: FlightFilterValues, page = 0, refreshCalendar = true) => {
+        if (busy.current || !mounted.current) return
         busy.current = true
+        activeSearch.current = criteria
         setLoading(true)
-        setError('')
         setApplied(criteria)
-        setResults(null)
-        if (refreshCalendar) {
-            setCalendar([])
-            setCalendarError('')
-        }
+        let requestedPage = page
+        let reloadCalendar = refreshCalendar
+
         try {
-            const result = await Promise.allSettled([
-                searchFlights(criteria, page),
-                refreshCalendar ? getCalendar(criteria) : Promise.resolve(null),
-            ])
-            if (result[1].status === 'fulfilled' && result[1].value !== null) {
-                setCalendar(result[1].value)
-            } else if (result[1].status === 'rejected') {
-                setCalendarError('The price calendar could not be loaded. You can still select a date.')
-            }
-            if (result[0].status === 'rejected') throw result[0].reason
-            setResults(result[0].value)
-        } catch (error) {
-            setError(error instanceof Error ? error.message : 'Unable to search flights.')
+            do {
+                refreshQueued.current = false
+                setError('')
+                setResults(null)
+                if (reloadCalendar) {
+                    setCalendar([])
+                    setCalendarError('')
+                }
+
+                const result = await Promise.allSettled([
+                    searchFlights(criteria, requestedPage),
+                    reloadCalendar ? getCalendar(criteria) : Promise.resolve(null),
+                ])
+
+                if (!mounted.current) return
+
+                if (result[1].status === 'fulfilled' && result[1].value !== null) {
+                    setCalendar(result[1].value)
+                } else if (result[1].status === 'rejected') {
+                    setCalendarError('The price calendar could not be loaded. You can still select a date.')
+                }
+                if (result[0].status === 'fulfilled') {
+                    setResults(result[0].value)
+                } else {
+                    const reason: unknown = result[0].reason
+                    setError(reason instanceof Error ? reason.message : 'Unable to search flights.')
+                }
+
+                // If a booking changed during the request, reload fresh data once more.
+                requestedPage = 0
+                reloadCalendar = true
+            } while (refreshQueued.current && mounted.current)
         } finally {
             busy.current = false
-            setLoading(false)
+            if (mounted.current) setLoading(false)
         }
-    }
+    }, [])
+
+    useEffect(() => {
+        mounted.current = true
+        const unsubscribe = subscribeToBookingChanges(() => {
+            const criteria = activeSearch.current
+            if (!criteria) return
+            if (busy.current) {
+                refreshQueued.current = true
+            } else {
+                void runSearch(criteria)
+            }
+        })
+        return () => {
+            mounted.current = false
+            unsubscribe()
+        }
+    }, [runSearch])
 
     function submitSearch() {
         const criteria = { ...filters, departure: filters.departure.trim(), destination: filters.destination.trim() }

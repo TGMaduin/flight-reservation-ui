@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { MessageCircle, X, Send, Bot, LoaderCircle } from 'lucide-react'
 import { sendChatMessage, confirmAction } from '../services/chatApi'
+import { notifyBookingChanged } from '../services/bookingEvents'
 import type { ChatMessage, PendingAction } from '../types/chat'
 import type { FlightSearchResult } from '../types/flight'
 import PendingActionCard from './PendingActionCard'
@@ -107,6 +108,9 @@ export default function ChatWidget() {
                 content: response.message,
                 bookings: response.booking ? [response.booking] : null,
             })
+            if (response.success && confirmed && response.booking) {
+                notifyBookingChanged()
+            }
             if (!response.success) setError('No successful operation was reported. Ask for a new review if needed.')
         } catch (error) {
             setError((error instanceof Error ? error.message : 'Unable to verify the operation.') +

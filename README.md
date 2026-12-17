@@ -1,180 +1,75 @@
 # Flight Reservation UI
 
-A flight reservation frontend built with React, TypeScript, Tailwind CSS and Vite for Lexicon Project Test 3.
+React and TypeScript frontend for the Lexicon Java Fullstack final project. Search simulated flights, compare dates and cabin availability, reserve seats and manage reservations manually or with an AI assistant.
 
-The application communicates with a provided Spring Boot REST API to display flights, create reservations, look up existing bookings and cancel reservations.
+**Backend:** [G62-ProjectTest-FlightBooking-API](https://github.com/TGMaduin/G62-ProjectTest-FlightBooking-API)
+
+## Technology
+
+React, TypeScript, Vite, Tailwind CSS, React Router and Lucide icons.
+
+## Start the application
+
+1. Start the Spring Boot backend according to its README. It must be available on `http://localhost:8080`, with MySQL running and the environment variables configured.
+2. Install Node.js (Node 24 recommended) and npm.
+3. In the frontend project directory, run:
+
+   ```bash
+   npm ci
+   npm run dev
+   ```
+
+4. Open the URL printed by Vite (normally [http://localhost:5173](http://localhost:5173)).
+
+The Vite development and preview configurations forward relative `/api` requests to the local backend. The frontend does not contain API keys or connect to OpenAI directly. If deploying outside local development, provide an equivalent reverse proxy for the API.
 
 ## Features
 
-- View all flights and their availability
-- Browse available flights and make reservations
-- Look up reservations using a passenger's email address
-- Cancel existing reservations
-- Navigate flights by departure date
-- Search by destination or flight number
-- Filter flights by availability and price range
-- Adjust the price range using synchronized sliders and numeric inputs
-- Sort flights by departure time, price or destination
-- Responsive layout for desktop and mobile
+### Search flights
 
-## Technologies
+- Enter departure and destination by airport IATA code, city or country (English place names).
+- Alternatively, explicitly explore destinations from a specific departure airport.
+- Choose one departure date, number of travellers and cabin class.
+- Compare prices in a rolling seven-day calendar and move backwards or forwards one day at a time (past dates cannot be selected).
+- Filter by price, airline, excluded airlines, aircraft type, local departure/arrival times and flight duration.
+- Server-side sorting and pagination; optionally include unavailable cabins.
+- Flight cards show airline, airports, local times, duration, availability and total price.
 
-- React 19
-- TypeScript
-- Vite
-- Tailwind CSS 4
-- React Router
-- Lucide React
+### Book and manage reservations
 
-## Prerequisites
+Open a flight to view cabin classes, enter contact details, review the price and confirm. A booking is identified by its reference. The My bookings page searches by email and optional status and requires a separate confirmation before cancellation. Cancelled reservations remain in the history.
 
-To run the complete application locally, you need:
+### AI Flight Assistant
 
-- Node.js and npm (a version compatible with Vite 8)
-- Java 25
-- Docker Desktop or another running MySQL server
-- Git
+The chat supports natural-language flight searches, suggested prompts, structured flight and booking cards, explicit confirmation or decline buttons, independent session IDs, a loading indicator and error feedback. It can respond in Swedish or English.
 
-The backend is maintained separately and is not included in this repository.
+A search card's Book button requests that the assistant prepare a reservation; only the backend confirmation endpoint can perform an AI-initiated booking or cancellation. A successful confirmation automatically refreshes the active flights or bookings page, preserving its last applied search (an updated flight search starts at page one). Chat cards from older messages represent historical results; the backend revalidates current data before any operation.
 
-**Backend repository:**  
-https://github.com/SimonElbrink/G62-ProjectTest-FlightBooking-API
+## Structure
 
-## Getting Started
+```text
+src/
+  components/   Search filters, date navigation, flight and booking cards,
+                booking dialog, chat and pending-action review
+  pages/        Flight search and My bookings
+  services/     Shared API wrapper, flight/booking API, chat API, booking events
+  types/        TypeScript request/response and frontend filter types
+  utils/        Date, time, duration and price formatting
+```
 
-### 1. Start the MySQL database
+The UI uses typed JSON data returned by the backend rather than interpreting AI text as authoritative booking information. A single chosen departure date is translated to identical from/to dates for search and a separate seven-day range for the price calendar.
 
-The provided backend expects these database settings:
-
-| Setting | Value |
-|---|---|
-| Host | localhost |
-| Port | 3306 |
-| Database | flight_booking_db |
-| Username | root |
-| Password | root |
-
-If no compatible MySQL instance is already running, you can create one using Docker:
+## Build and static checks
 
 ```bash
-docker run --name flight-booking-mysql -e MYSQL_ROOT_PASSWORD=root -p 3306:3306 -d mysql:8.4
+npm run build
+npm run lint
 ```
 
-For subsequent runs, start the existing container:
+To serve the production build locally, use `npm run preview`.
 
-```bash
-docker start flight-booking-mysql
-```
+## Manual smoke test
 
-The Spring Boot backend is configured to create the `flight_booking_db` database if it does not exist.
+With the backend running, search for CPH to London on a future date within the generated dataset. Navigate dates, book a cabin, find the booking by its contact email and cancel it. Repeat using the AI assistant. Check that seats and prices refresh after confirmed actions; declining a pending review must not alter a booking. Open separate tabs to check chat session isolation.
 
-These credentials are for the local development setup only.
-
-### 2. Start the backend
-
-Clone the provided backend repository:
-
-```bash
-git clone https://github.com/SimonElbrink/G62-ProjectTest-FlightBooking-API.git
-cd G62-ProjectTest-FlightBooking-API
-```
-
-On Windows, start the backend using the Maven wrapper:
-
-```powershell
-.\mvnw.cmd spring-boot:run
-```
-
-On macOS or Linux:
-
-```bash
-./mvnw spring-boot:run
-```
-
-The backend runs at:
-
-http://localhost:8080
-
-Its flight endpoint is:
-
-http://localhost:8080/api/flights
-
-Make sure MySQL is running before starting the backend.
-
-### 3. Start the frontend
-
-Clone this repository:
-
-```bash
-git clone https://github.com/TGMaduin/flight-reservation-ui.git
-cd flight-reservation-ui
-```
-
-Install dependencies:
-
-```bash
-npm ci
-```
-
-Start the development server:
-
-```bash
-npm run dev
-```
-
-Open the application at:
-
-http://localhost:5173
-
-Both the frontend and backend must be running for the reservation functionality to work.
-
-## Available Commands
-
-| Command | Description |
-|---|---|
-| `npm run dev` | Start the Vite development server |
-| `npm run build` | Type-check and build for production |
-| `npm run preview` | Preview the production build locally |
-| `npm run lint` | Run ESLint |
-
-## API Integration
-
-The frontend uses the following backend endpoints:
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/flights` | Retrieve all flights |
-| GET | `/api/flights/available` | Retrieve available flights |
-| POST | `/api/flights/{flightId}/book` | Book a flight |
-| GET | `/api/flights/bookings?email={email}` | Find reservations |
-| DELETE | `/api/flights/{flightId}/cancel?email={email}` | Cancel a reservation |
-
-The API base URL is configured in:
-
-`src/services/flightApi.ts`
-
-```typescript
-const API_BASE_URL = 'http://localhost:8080/api/flights'
-```
-
-If the backend runs on another address or port, this value must be updated.
-
-## Application Pages
-
-**All Flights (`/`)**  
-Displays all scheduled flights, including their availability status. Supports date navigation, search, price filtering, status filtering and sorting.
-
-**Available Flights (`/available`)**  
-Displays bookable flights with the same date navigation and filtering tools. Passengers can submit their name and email address to book a flight.
-
-**My Bookings (`/bookings`)**  
-Allows passengers to search for existing reservations by email and cancel bookings.
-
-## Notes
-
-- The frontend requires the supplied backend and a running MySQL database.
-- Flight data is supplied by the backend; the frontend does not maintain a separate database.
-- Reservations are associated with passenger email addresses.
-- There is no user authentication in this project.
-- Booking confirmation is displayed in the application; the frontend does not send confirmation emails.
-- This
+This is a local educational demo with simulated schedules and prices, not a live reservation or payment system. Use fictional contact details while testing.
