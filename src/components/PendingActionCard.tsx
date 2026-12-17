@@ -1,131 +1,37 @@
-import { Plane, AlertTriangle, Check, X } from 'lucide-react'
 import type { PendingAction } from '../types/chat'
+import { cabinLabel, formatLocalDateTime, money } from '../utils/flightDates'
 
-interface PendingActionCardProps {
+interface Props {
     action: PendingAction
     isLoading: boolean
     onConfirm: () => void
     onDecline: () => void
 }
 
-export default function PendingActionCard({
-                                              action,
-                                              isLoading,
-                                              onConfirm,
-                                              onDecline,
-                                          }: PendingActionCardProps) {
+export default function PendingActionCard({ action, isLoading, onConfirm, onDecline }: Props) {
     const isBooking = action.type === 'BOOK_FLIGHT'
-
-    const departureTime = new Date(
-        action.departureTime
-    ).toLocaleString()
-
     return (
-        <div className="space-y-4 rounded-xl border border-blue-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center gap-3">
-                <div
-                    className={`rounded-lg p-2 ${
-                        isBooking
-                            ? 'bg-blue-100 text-blue-600'
-                            : 'bg-amber-100 text-amber-600'
-                    }`}
-                >
-                    {isBooking ? (
-                        <Plane size={22} />
-                    ) : (
-                        <AlertTriangle size={22} />
-                    )}
-                </div>
-
-                <div>
-                    <h3 className="font-semibold text-slate-900">
-                        {isBooking
-                            ? 'Confirm booking'
-                            : 'Confirm cancellation'}
-                    </h3>
-
-                    <p className="text-xs text-slate-500">
-                        Review the details below
-                    </p>
-                </div>
+        <section className={'rounded-xl border p-4 text-sm ' + (isBooking ? 'border-blue-200 bg-blue-50' : 'border-red-200 bg-red-50')}>
+            <h3 className="mb-2 font-bold">{isBooking ? 'Review booking' : 'Review cancellation'}</h3>
+            <p className="font-semibold">{action.airline.name} · {action.flightNumber}</p>
+            <p className="font-semibold">{action.departureAirport.iataCode} → {action.arrivalAirport.iataCode}</p>
+            <div className="mt-2 space-y-1 text-slate-700">
+                <p>Departure: {formatLocalDateTime(action.departureLocalTime)}</p>
+                <p>Arrival: {formatLocalDateTime(action.arrivalLocalTime)}</p>
+                <p>{cabinLabel(action.cabinClass)} · {action.passengerCount} traveller(s)</p>
+                <p className="wrap-break-word">Contact: {action.contactName} · {action.contactEmail}</p>
+                {action.bookingReference && <p>Reference: <strong>{action.bookingReference}</strong></p>}
+                <p className="font-bold">{money(action.totalPrice, action.currency)} total</p>
+                <p>{money(action.pricePerPassenger, action.currency)} per traveller</p>
+                <p className="text-xs">Review expires at {new Date(action.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. No change has been made yet.</p>
             </div>
-
-            <div className="space-y-3 border-y border-slate-200 py-3 text-sm">
-                <div className="flex justify-between gap-4">
-                    <span className="text-slate-500">Flight</span>
-                    <span className="font-medium text-slate-900">
-                        {action.flightNumber}
-                    </span>
-                </div>
-
-                <div className="flex justify-between gap-4">
-                    <span className="text-slate-500">Destination</span>
-                    <span className="font-medium text-slate-900">
-                        {action.destination}
-                    </span>
-                </div>
-
-                <div className="flex justify-between gap-4">
-                    <span className="text-slate-500">Departure</span>
-                    <span className="text-right font-medium text-slate-900">
-                        {departureTime}
-                    </span>
-                </div>
-
-                <div className="flex justify-between gap-4">
-                    <span className="text-slate-500">Price</span>
-                    <span className="font-semibold text-slate-900">
-                        {action.price.toFixed(2)}
-                    </span>
-                </div>
-            </div>
-
-            <div className="text-sm">
-                <p className="text-xs text-slate-500">Passenger</p>
-
-                <p className="font-medium text-slate-900">
-                    {action.passengerName}
-                </p>
-
-                <p className="break-all text-slate-600">
-                    {action.passengerEmail}
-                </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-                <button
-                    type="button"
-                    onClick={onDecline}
-                    disabled={isLoading}
-                    className="flex items-center justify-center gap-2
-                               rounded-lg border border-slate-300 px-3
-                               py-2 text-sm font-medium text-slate-700
-                               hover:bg-slate-100 disabled:opacity-50"
-                >
-                    <X size={16} />
-                    Decline
-                </button>
-
-                <button
-                    type="button"
-                    onClick={onConfirm}
-                    disabled={isLoading}
-                    className={`flex items-center justify-center gap-2
-                                rounded-lg px-3 py-2 text-sm font-medium
-                                text-white disabled:opacity-50 ${
-                        isBooking
-                            ? 'bg-blue-600 hover:bg-blue-700'
-                            : 'bg-red-600 hover:bg-red-700'
-                    }`}
-                >
-                    <Check size={16} />
-                    Confirm
+            <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className="btn btn-secondary flex-1" disabled={isLoading} onClick={onDecline}>Decline</button>
+                <button type="button" className={'btn flex-1 ' + (isBooking ? 'btn-primary' : 'btn-danger')} disabled={isLoading} onClick={onConfirm}>
+                    {isBooking ? 'Confirm booking' : 'Confirm cancellation'}
                 </button>
             </div>
-
-            <p className="text-center text-xs text-slate-500">
-                Confirmation expires 5 minutes after preparation.
-            </p>
-        </div>
+            <p className="mt-2 text-xs text-slate-500">Sending a new chat message replaces this review.</p>
+        </section>
     )
 }

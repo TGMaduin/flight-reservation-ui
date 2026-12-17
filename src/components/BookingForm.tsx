@@ -1,144 +1,135 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import type { Booking, FlightDetails, FlightSearchResult } from '../types/flight'
+import { bookFlight, getFlightDetails } from '../services/flightApi'
+import { cabinLabel, formatLocalDateTime, money } from '../utils/flightDates'
 
-import { useState, type SubmitEvent } from 'react'
-import { AlertCircle, LoaderCircle, X } from 'lucide-react'
-
-import type { AvailableFlight, BookFlightRequest } from '../types/flight'
-
-interface BookingFormProps {
-    flight: AvailableFlight
-    onSubmit: (booking: BookFlightRequest) => Promise<void>
-    onCancel: () => void
+interface Props {
+    flight: FlightSearchResult
+    onClose: () => void
+    onBooked: (booking: Booking) => void
 }
 
-export default function BookingForm({
-                                        flight,
-                                        onSubmit,
-                                        onCancel,
-                                    }: BookingFormProps) {
-    const [passengerName, setPassengerName] = useState('')
-    const [passengerEmail, setPassengerEmail] = useState('')
+export default function BookingForm({ flight, onClose, onBooked }: Props) {
+    const dialog = useRef<HTMLDialogElement>(null)
+    const busy = useRef(false)
+    const [details, setDetails] = useState<FlightDetails | null>(null)
+    const [cabinId, setCabinId] = useState(flight.flightCabinId)
+    const [name, setName] = useState('')
+    const [email, setEmail] = useState('')
+    const [loading, setLoading] = useState(true)
     const [submitting, setSubmitting] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState('')
+    const [review, setReview] = useState(false)
 
-    async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {        event.preventDefault()
+    const cabin = details?.cabins.find(c => c.flightCabinId === cabinId)
 
-        setSubmitting(true)
-        setError(null)
-
-        try {
-            await onSubmit({
-                passengerName: passengerName.trim(),
-                passengerEmail: passengerEmail.trim(),
+    useEffect(() => {
+        const element = dialog.current
+        element?.showModal()
+        const abort = new AbortController()
+        getFlightDetails(flight.flightId, flight.passengerCount, abort.signal)
+            .then(data => {
+                if (!abort.signal.aborted) {
+                    setDetails(data)
+                    setLoading(false)
+                }
             })
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Unable to complete booking. Please try again.'
-            )
+            .catch(error => {
+                if (!abort.signal.aborted) {
+                    setError(error instanceof Error ? error.message : 'Unable to load flight details.')
+                    setLoading(false)
+                }
+            })
+        return () => { abort.abort(); element?.close() }
+    }, [flight.flightId, flight.passengerCount])
+
+    function reviewBooking(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        if (!cabin?.bookable || !name.trim() || !email.trim()) return
+        setReview(true)
+    }
+
+    async function confirmBooking() {
+        if (!cabin?.bookable || busy.current) return
+        busy.current = true
+        setSubmitting(true)
+        setError('')
+        try {
+            const booking = await bookFlight({
+                flightCabinId: cabin.flightCabinId,
+                passengerCount: flight.passengerCount,
+                contactName: name.trim(),
+                contactEmail: email.trim(),
+                expectedPricePerPassenger: cabin.pricePerPassenger,
+            })
+            onBooked(booking)
+        } catch (error) {
+            setError((error instanceof Error ? error.message : 'Booking failed.') +
+                ' Check My bookings before trying again, then refresh flight availability.')
+            setReview(false)
+            // Disable re-submission: the price or availability may have changed.
+            setDetails(null)
         } finally {
+            busy.current = false
             setSubmitting(false)
         }
     }
 
     return (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="mb-6 flex items-start justify-between">
-                <div>
-                    <h2 className="text-2xl font-bold text-slate-900">
-                        Book Flight
-                    </h2>
-                    <p className="mt-1 text-slate-600">
-                        {flight.flightNumber} – {flight.destination}
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    onClick={onCancel}
-                    disabled={submitting}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-                    aria-label="Close booking form"
-                >
-                    <X size={20} />
-                </button>
+        <dialog ref={dialog} onCancel={event => {
+            event.preventDefault()
+            if (!busy.current) onClose()
+        }} className="fixed inset-0 m-auto max-h-[90dvh] w-[min(94vw,560px)] overflow-auto rounded-2xl bg-white p-6 shadow-2xl backdrop:bg-slate-900/50">
+            <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-xl font-bold">{review ? 'Review your booking' : 'Flight details'}</h2>
+                <button type="button" className="btn btn-secondary" disabled={submitting} onClick={onClose}>Close</button>
             </div>
-
-            <form onSubmit={handleSubmit} className="space-y-5">
-                <div>
-                    <label
-                        htmlFor="passengerName"
-                        className="mb-2 block text-sm font-medium text-slate-700"
-                    >
-                        Passenger Name
+            <p className="font-semibold">{flight.airline.name} · {flight.flightNumber}</p>
+            <p>{flight.departureAirport.iataCode} → {flight.arrivalAirport.iataCode}</p>
+            <p className="mb-4 text-sm text-slate-600">{formatLocalDateTime(flight.departureLocalTime)} → {formatLocalDateTime(flight.arrivalLocalTime)}<br />Local times</p>
+            {loading && <p role="status">Loading cabins...</p>}
+            {error && <p className="error mb-4" role="alert">{error}</p>}
+            {details && !review && (
+                <form onSubmit={reviewBooking} className="space-y-4">
+                    <fieldset className="space-y-2">
+                        <legend className="mb-2 font-semibold">Choose a cabin · {flight.passengerCount} traveller(s)</legend>
+                        {details.cabins.map(c => (
+                            <label key={c.flightCabinId} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm has-checked:border-blue-500 has-checked:bg-blue-50">
+                                <span className="flex items-center gap-2">
+                                    <input type="radio" name="cabin" checked={c.flightCabinId === cabinId}
+                                           disabled={!c.bookable} onChange={() => setCabinId(c.flightCabinId)} />
+                                    <span><strong>{cabinLabel(c.cabinClass)}</strong><br />{c.availableSeats} seats left</span>
+                                </span>
+                                <span className="text-right">{money(c.totalPrice, c.currency)} total<br /><span className="text-xs text-slate-500">{money(c.pricePerPassenger, c.currency)} each</span></span>
+                            </label>
+                        ))}
+                    </fieldset>
+                    <label className="field">Contact name
+                        <input className="control" required maxLength={150} value={name} onChange={e => setName(e.target.value)} />
                     </label>
-
-                    <input
-                        id="passengerName"
-                        type="text"
-                        required
-                        minLength={2}
-                        maxLength={100}
-                        value={passengerName}
-                        onChange={(event) => setPassengerName(event.target.value)}
-                        disabled={submitting}
-                        className="w-full rounded-lg border border-slate-300 px-4 py-3 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-                        placeholder="Full name"
-                    />
-                </div>
-
-                <div>
-                    <label
-                        htmlFor="passengerEmail"
-                        className="mb-2 block text-sm font-medium text-slate-700"
-                    >
-                        Email Address
+                    <label className="field">Contact email
+                        <input className="control" required type="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
                     </label>
-
-                    <input
-                        id="passengerEmail"
-                        type="email"
-                        required
-                        value={passengerEmail}
-                        onChange={(event) => setPassengerEmail(event.target.value)}
-                        disabled={submitting}
-                        className="w-full rounded-lg border border-slate-300 px-4 py-3 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-                        placeholder="name@example.com"
-                    />
-                </div>
-
-                {error && (
-                    <div
-                        role="alert"
-                        className="flex items-center gap-2 rounded-lg bg-red-50 p-4 text-red-700"
-                    >
-                        <AlertCircle size={20} />
-                        {error}
+                    <button type="submit" className="btn btn-primary w-full" disabled={!cabin?.bookable || !name.trim() || !email.trim()}>Review booking</button>
+                </form>
+            )}
+            {review && cabin && (
+                <div className="space-y-4">
+                    <div className="rounded-lg bg-slate-50 p-4 text-sm">
+                        <p>{cabinLabel(cabin.cabinClass)} · {flight.passengerCount} traveller(s)</p>
+                        <p>{name} · {email}</p>
+                        <p className="mt-2 font-bold">{money(cabin.totalPrice, cabin.currency)} total</p>
+                        <p className="text-slate-600">{money(cabin.pricePerPassenger, cabin.currency)} per traveller</p>
                     </div>
-                )}
-
-                <div className="flex gap-3">
-                    <button
-                        type="button"
-                        onClick={onCancel}
-                        disabled={submitting}
-                        className="flex-1 rounded-lg border border-slate-300 px-4 py-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                    >
-                        Cancel
-                    </button>
-
-                    <button
-                        type="submit"
-                        disabled={submitting}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                    >
-                        {submitting && (
-                            <LoaderCircle size={18} className="animate-spin" />
-                        )}
-                        {submitting ? 'Booking...' : 'Confirm Booking'}
-                    </button>
+                    <div className="flex gap-2">
+                        <button className="btn btn-secondary flex-1" type="button" disabled={submitting} onClick={() => setReview(false)}>Back</button>
+                        <button className="btn btn-primary flex-1" type="button" disabled={submitting} onClick={() => void confirmBooking()}>
+                            {submitting ? 'Booking...' : 'Confirm booking'}
+                        </button>
+                    </div>
                 </div>
-            </form>
-        </div>
+            )}
+        </dialog>
     )
 }

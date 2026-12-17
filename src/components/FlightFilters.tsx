@@ -1,313 +1,172 @@
+import { useId } from 'react'
+import type { FormEvent } from 'react'
+import { Search, SlidersHorizontal } from 'lucide-react'
+import type { Airport, Airline, CabinClass, FlightSortOption } from '../types/flight'
+import type { FlightFilterValues } from '../types/flightFilters'
+import { today } from '../utils/flightDates'
 
-import { Search, SlidersHorizontal, RotateCcw } from 'lucide-react'
-
-import type {
-    FlightFilterValues,
-    FlightSortOption,
-    FlightStatusFilter,
-} from '../types/flightFilters'
-
-interface FlightFiltersProps {
+interface Props {
     filters: FlightFilterValues
     onChange: (filters: FlightFilterValues) => void
-    onReset: () => void
-    showStatus?: boolean
-    maxPriceLimit?: number
+    onSearch: () => void
+    airports: Airport[]
+    airlines: Airline[]
+    aircraftTypes: string[]
+    loading: boolean
 }
 
 export default function FlightFilters({
-                                          filters,
-                                          onChange,
-                                          onReset,
-                                          showStatus = false,
-                                          maxPriceLimit = 500,
-                                      }: FlightFiltersProps) {
+                                          filters, onChange, onSearch, airports, airlines, aircraftTypes, loading,
+                                      }: Props) {
+    const airportListId = useId()
+    const places = [...new Set(airports.flatMap(a => [a.city, a.country]))].sort()
 
-    function updateFilter<K extends keyof FlightFilterValues>(
-        key: K,
-        value: FlightFilterValues[K]
-    ) {
-        onChange({
-            ...filters,
-            [key]: value,
-        })
+    function update<K extends keyof FlightFilterValues>(key: K, value: FlightFilterValues[K]) {
+        onChange({ ...filters, [key]: value })
     }
 
-    const priceLimit = Math.max(
-        1,
-        maxPriceLimit,
-        Number(filters.minPrice) || 0,
-        Number(filters.maxPrice) || 0
-    )
-
-    const minPrice = Math.max(
-        0,
-        Math.min(priceLimit, Number(filters.minPrice) || 0)
-    )
-
-    const maxPrice = filters.maxPrice === ''
-        ? priceLimit
-        : Math.max(0, Math.min(priceLimit, Number(filters.maxPrice)))
-
-    const minPercent = (minPrice / priceLimit) * 100
-    const maxPercent = (maxPrice / priceLimit) * 100
-
-    function handleMinSlider(value: number) {
-        updateFilter(
-            'minPrice',
-            value === 0 ? '' : String(Math.min(value, maxPrice))
-        )
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        onSearch()
     }
-
-    function handleMaxSlider(value: number) {
-        const newValue = Math.max(value, minPrice)
-
-        updateFilter(
-            'maxPrice',
-            newValue === priceLimit ? '' : String(newValue)
-        )
-    }
-
-    function validateMinPrice() {
-        if (filters.minPrice === '') return
-
-        const value = Math.max(0, Number(filters.minPrice))
-        updateFilter('minPrice', String(Math.min(value, maxPrice)))
-    }
-
-    function validateMaxPrice() {
-        if (filters.maxPrice === '') return
-
-        const value = Math.max(0, Number(filters.maxPrice))
-        updateFilter('maxPrice', String(Math.max(value, minPrice)))
-    }
-
-    const inputClass =
-        'w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200'
 
     return (
-        <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-
-            <div className="mb-6 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <SlidersHorizontal size={20} className="text-blue-600" />
-
-                    <h2 className="text-lg font-bold text-slate-900">
-                        Filters
-                    </h2>
-                </div>
-
-                <button
-                    type="button"
-                    onClick={onReset}
-                    className="flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-800"
-                >
-                    <RotateCcw size={14} />
-                    Reset
-                </button>
-            </div>
-
-            <div className="space-y-6">
-
-                {/* Search */}
-                <div>
-                    <label
-                        htmlFor="flightSearch"
-                        className="mb-2 block text-sm font-semibold text-slate-700"
-                    >
-                        Search flights
+        <form className="panel mb-6" onSubmit={submit}>
+            <fieldset disabled={loading} className="space-y-4">
+                <div className="grid gap-4 md:grid-cols-3">
+                    <label className="field">
+                        From
+                        <input className="control" required maxLength={150}
+                               list={airportListId} value={filters.departure}
+                               placeholder="Airport, city or country"
+                               onChange={e => update('departure', e.target.value)} />
                     </label>
-
-                    <div className="relative">
-                        <Search
-                            size={18}
-                            className="absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
-                        />
-
-                        <input
-                            id="flightSearch"
-                            type="search"
-                            value={filters.search}
-                            onChange={(event) =>
-                                updateFilter('search', event.target.value)
-                            }
-                            placeholder="Destination or flight no."
-                            className={`${inputClass} pl-10`}
-                        />
-                    </div>
+                    <label className="field">
+                        To
+                        <input className="control" required={!filters.exploreDestinations}
+                               disabled={filters.exploreDestinations} maxLength={150}
+                               list={airportListId} value={filters.exploreDestinations ? '' : filters.destination}
+                               placeholder={filters.exploreDestinations ? 'Any destination' : 'Airport, city or country'}
+                               onChange={e => update('destination', e.target.value)} />
+                    </label>
+                    <datalist id={airportListId}>
+                        {airports.map(a => <option key={a.id} value={a.iataCode}>{a.city} — {a.name}</option>)}
+                        {places.map(place => <option key={place} value={place} />)}
+                    </datalist>
+                    <label className="field">
+                        Departure date
+                        <input className="control" type="date" required min={today()}
+                               value={filters.departureDate}
+                               onChange={e => update('departureDate', e.target.value)} />
+                    </label>
                 </div>
 
-                {/* Status */}
-                {showStatus && (
-                    <div>
-                        <label
-                            htmlFor="flightStatus"
-                            className="mb-2 block text-sm font-semibold text-slate-700"
-                        >
-                            Availability
-                        </label>
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" checked={filters.exploreDestinations}
+                           onChange={e => update('exploreDestinations', e.target.checked)} />
+                    Explore any destination from a specific departure airport (IATA code)
+                </label>
 
-                        <select
-                            id="flightStatus"
-                            value={filters.status}
-                            onChange={(event) =>
-                                updateFilter(
-                                    'status',
-                                    event.target.value as FlightStatusFilter
-                                )
-                            }
-                            className={inputClass}
-                        >
-                            <option value="ALL">All flights</option>
-                            <option value="AVAILABLE">Available</option>
-                            <option value="BOOKED">Booked</option>
+                <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <label className="field">
+                        Travellers
+                        <input className="control" type="number" min={1} max={50} required
+                               value={Number.isNaN(filters.passengerCount) ? '' : filters.passengerCount}
+                               onChange={e => update('passengerCount', e.target.valueAsNumber)} />
+                    </label>
+                    <label className="field">
+                        Cabin class
+                        <select className="control" value={filters.cabinClass}
+                                onChange={e => update('cabinClass', e.target.value as CabinClass)}>
+                            <option value="ECONOMY">Economy</option>
+                            <option value="PREMIUM_ECONOMY">Premium economy</option>
+                            <option value="BUSINESS">Business</option>
+                            <option value="FIRST_CLASS">First class</option>
                         </select>
-                    </div>
-                )}
-
-                {/* Price range */}
-                <div>
-                    <h3 className="mb-3 text-sm font-semibold text-slate-700">
-                        Price range
-                    </h3>
-
-                    <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
-                        <span>0</span>
-                        <span>{priceLimit.toFixed(0)}</span>
-                    </div>
-
-                    <div className="relative mb-5 h-8">
-
-                        {/* Background track */}
-                        <div className="absolute top-1/2 right-0 left-0 h-2 -translate-y-1/2 rounded-full bg-slate-200" />
-
-                        {/* Selected range */}
-                        <div
-                            className="absolute top-1/2 h-2 -translate-y-1/2 rounded-full bg-blue-500"
-                            style={{
-                                left: `${minPercent}%`,
-                                width: `${Math.max(0, maxPercent - minPercent)}%`,
-                            }}
-                        />
-
-                        {/* Minimum price handle */}
-                        <input
-                            type="range"
-                            min={0}
-                            max={priceLimit}
-                            step={1}
-                            value={minPrice}
-                            onChange={(event) =>
-                                handleMinSlider(Number(event.target.value))
-                            }
-                            aria-label="Minimum price"
-                            className="price-range-input absolute inset-0 z-20 h-8 w-full"
-                        />
-
-                        {/* Maximum price handle */}
-                        <input
-                            type="range"
-                            min={0}
-                            max={priceLimit}
-                            step={1}
-                            value={maxPrice}
-                            onChange={(event) =>
-                                handleMaxSlider(Number(event.target.value))
-                            }
-                            aria-label="Maximum price"
-                            className="price-range-input absolute inset-0 z-30 h-8 w-full"
-                        />
-                    </div>
-
-                    {/* Numeric inputs */}
-                    <div className="grid grid-cols-2 gap-2">
-                        <div className="min-w-0">
-                            <label
-                                htmlFor="minPrice"
-                                className="mb-1 block text-xs text-slate-500"
-                            >
-                                Min price
-                            </label>
-
-                            <input
-                                id="minPrice"
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={filters.minPrice}
-                                onChange={(event) =>
-                                    updateFilter('minPrice', event.target.value)
-                                }
-                                onBlur={validateMinPrice}
-                                placeholder="0"
-                                className={inputClass}
-                            />
-                        </div>
-
-                        <div className="min-w-0">
-                            <label
-                                htmlFor="maxPrice"
-                                className="mb-1 block text-xs text-slate-500"
-                            >
-                                Max price
-                            </label>
-
-                            <input
-                                id="maxPrice"
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={filters.maxPrice}
-                                onChange={(event) =>
-                                    updateFilter('maxPrice', event.target.value)
-                                }
-                                onBlur={validateMaxPrice}
-                                placeholder="Any"
-                                className={inputClass}
-                            />
-                        </div>
-                    </div>
-                </div>
-
-                {/* Sort */}
-                <div>
-                    <label
-                        htmlFor="flightSort"
-                        className="mb-2 block text-sm font-semibold text-slate-700"
-                    >
-                        Sort by
                     </label>
-
-                    <select
-                        id="flightSort"
-                        value={filters.sortBy}
-                        onChange={(event) =>
-                            updateFilter(
-                                'sortBy',
-                                event.target.value as FlightSortOption
-                            )
-                        }
-                        className={inputClass}
-                    >
-                        <option value="departure-asc">
-                            Departure: Earliest first
-                        </option>
-                        <option value="departure-desc">
-                            Departure: Latest first
-                        </option>
-                        <option value="price-asc">
-                            Price: Low to high
-                        </option>
-                        <option value="price-desc">
-                            Price: High to low
-                        </option>
-                        <option value="destination">
-                            Destination: A–Z
-                        </option>
-                    </select>
+                    <label className="field">
+                        Sort by
+                        <select className="control" value={filters.sortBy}
+                                onChange={e => update('sortBy', e.target.value as FlightSortOption)}>
+                            <option value="PRICE_ASC">Lowest price</option>
+                            <option value="PRICE_DESC">Highest price</option>
+                            <option value="DEPARTURE_ASC">Earliest departure</option>
+                            <option value="DEPARTURE_DESC">Latest departure</option>
+                            <option value="ARRIVAL_ASC">Earliest arrival</option>
+                            <option value="DURATION_ASC">Shortest duration</option>
+                            <option value="AVAILABILITY_DESC">Most seats available</option>
+                        </select>
+                    </label>
+                    <button className="btn btn-primary min-h-10.5" type="submit">
+                        <Search size={18} /> {loading ? 'Searching...' : 'Search flights'}
+                    </button>
                 </div>
 
-            </div>
-        </aside>
+                <details className="border-t border-slate-200 pt-4">
+                    <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+                        <SlidersHorizontal size={17} /> More filters
+                    </summary>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <label className="field">
+                            Max price per traveller (EUR)
+                            <input className="control" type="number" min="0.01" step="0.01"
+                                   value={filters.maxPricePerPassenger} onChange={e => update('maxPricePerPassenger', e.target.value)} />
+                        </label>
+                        <label className="field">
+                            Max total price (EUR)
+                            <input className="control" type="number" min="0.01" step="0.01"
+                                   value={filters.maxTotalPrice} onChange={e => update('maxTotalPrice', e.target.value)} />
+                        </label>
+                        <label className="field">
+                            Airline
+                            <select className="control" value={filters.airlines} onChange={e => update('airlines', e.target.value)}>
+                                <option value="">All airlines</option>
+                                {airlines.map(a => <option key={a.id} value={a.iataCode}>{a.name}</option>)}
+                            </select>
+                        </label>
+                        <label className="field">
+                            Aircraft type
+                            <select className="control" value={filters.aircraftType} onChange={e => update('aircraftType', e.target.value)}>
+                                <option value="">All aircraft</option>
+                                {aircraftTypes.map(type => <option key={type}>{type}</option>)}
+                            </select>
+                        </label>
+                        <label className="field">
+                            Depart after (local)
+                            <input className="control" type="time" value={filters.departureTimeFrom} onChange={e => update('departureTimeFrom', e.target.value)} />
+                        </label>
+                        <label className="field">
+                            Depart before (local)
+                            <input className="control" type="time" value={filters.departureTimeTo} onChange={e => update('departureTimeTo', e.target.value)} />
+                        </label>
+                        <label className="field">
+                            Arrive after (local)
+                            <input className="control" type="time" value={filters.arrivalTimeFrom} onChange={e => update('arrivalTimeFrom', e.target.value)} />
+                        </label>
+                        <label className="field">
+                            Arrive before (local)
+                            <input className="control" type="time" value={filters.arrivalTimeTo} onChange={e => update('arrivalTimeTo', e.target.value)} />
+                        </label>
+                        <label className="field">
+                            Max duration (minutes)
+                            <input className="control" type="number" min={1} step={1} value={filters.maxDurationMinutes}
+                                   onChange={e => update('maxDurationMinutes', e.target.value)} />
+                        </label>
+                        <label className="field sm:col-span-2">
+                            Exclude airlines (Ctrl-click to select multiple)
+                            <select className="control" multiple size={3} value={filters.excludedAirlines}
+                                    onChange={e => update('excludedAirlines', Array.from(e.target.selectedOptions, o => o.value))}>
+                                {airlines.map(a => <option key={a.id} value={a.iataCode}>{a.name}</option>)}
+                            </select>
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                            <input type="checkbox" checked={filters.includeSoldOut}
+                                   onChange={e => update('includeSoldOut', e.target.checked)} />
+                            Include unavailable cabins
+                        </label>
+                    </div>
+                </details>
+            </fieldset>
+        </form>
     )
 }

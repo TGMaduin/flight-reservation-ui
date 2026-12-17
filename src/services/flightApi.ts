@@ -1,87 +1,73 @@
+import { api, jsonRequest } from './api'
 import type {
-    AvailableFlight,
-    BookFlightRequest,
-    Flight,
-    FlightBooking,
+    Airport, Airline, Booking, BookingRequest, BookingStatus,
+    CalendarPrice, FlightDetails, FlightSearchResponse,
 } from '../types/flight'
+import type { FlightFilterValues } from '../types/flightFilters'
+import { calendarDates } from '../utils/flightDates'
 
-const API_BASE_URL = 'http://localhost:8080/api/flights'
-
-async function getErrorMessage(response: Response): Promise<string> {
-    try {
-        const data: unknown = await response.json()
-
-        if (typeof data === 'object' && data !== null) {
-            if ('message' in data && typeof data.message === 'string') {
-                return data.message
-            }
-
-            if ('detail' in data && typeof data.detail === 'string') {
-                return data.detail
-            }
+function searchParams(filters: FlightFilterValues): URLSearchParams {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(filters)) {
+        if (key === 'departureDate') continue
+        if (key === 'destination' && filters.exploreDestinations) continue
+        if (Array.isArray(value)) {
+            for (const item of value) params.append(key, String(item))
+        } else if (String(value).trim() !== '') {
+            params.set(key, String(value).trim())
         }
-    } catch {
-        // The response may not contain a JSON error body.
     }
-
-    return `Request failed with status ${response.status}`
+    return params
 }
 
-async function handleResponse<T>(response: Response): Promise<T> {
-    if (!response.ok) {
-        throw new Error(await getErrorMessage(response))
-    }
-
-    return response.json() as Promise<T>
+export function searchFlights(filters: FlightFilterValues, page = 0) {
+    const params = searchParams(filters)
+    params.set('page', String(page))
+    params.set('size', '20')
+    params.set('departureDateFrom', filters.departureDate)
+    params.set('departureDateTo', filters.departureDate)
+    return api<FlightSearchResponse>('/flights/search?' + params)
 }
 
-export async function getAllFlights(): Promise<Flight[]> {
-    const response = await fetch(API_BASE_URL)
-    return handleResponse<Flight[]>(response)
+export function getCalendar(filters: FlightFilterValues) {
+    const params = searchParams(filters)
+    const dates = calendarDates(filters.departureDate)
+    params.set('departureDateFrom', dates[0])
+    params.set('departureDateTo', dates[dates.length - 1])
+    return api<CalendarPrice[]>('/flights/calendar?' + params)
 }
 
-export async function getAvailableFlights(): Promise<AvailableFlight[]> {
-    const response = await fetch(`${API_BASE_URL}/available`)
-    return handleResponse<AvailableFlight[]>(response)
+export function getAirports() {
+    return api<Airport[]>('/airports')
 }
 
-export async function bookFlight(
-    flightId: number,
-    booking: BookFlightRequest
-): Promise<FlightBooking> {
-    const response = await fetch(`${API_BASE_URL}/${flightId}/book`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(booking),
-    })
-
-    return handleResponse<FlightBooking>(response)
+export function getAirlines() {
+    return api<Airline[]>('/airlines')
 }
 
-export async function getBookingsByEmail(
-    email: string
-): Promise<FlightBooking[]> {
-    const response = await fetch(
-        `${API_BASE_URL}/bookings?email=${encodeURIComponent(email)}`
+export function getAircraftTypes() {
+    return api<string[]>('/flights/aircraft-types')
+}
+
+export function getFlightDetails(flightId: number, passengerCount: number, signal?: AbortSignal) {
+    return api<FlightDetails>(
+        '/flights/' + flightId + '?passengerCount=' + passengerCount, { signal },
     )
-
-    return handleResponse<FlightBooking[]>(response)
 }
 
-export async function cancelBooking(
-    flightId: number,
-    email: string
-): Promise<void> {
-    const response = await fetch(
-        `${API_BASE_URL}/${flightId}/cancel?email=${encodeURIComponent(email)}`,
-        {
-            method: 'DELETE',
-        }
-    )
+export function bookFlight(request: BookingRequest) {
+    return api<Booking>('/bookings', jsonRequest('POST', request))
+}
 
-    if (!response.ok) {
-        throw new Error(await getErrorMessage(response))
-    }
+export function getBookingsByEmail(email: string, status?: BookingStatus) {
+    const params = new URLSearchParams({ email })
+    if (status) params.set('status', status)
+    return api<Booking[]>('/bookings?' + params)
+}
+
+export function cancelBooking(reference: string, email: string) {
+    return api<Booking>(
+        '/bookings/' + encodeURIComponent(reference) + '/cancel',
+        jsonRequest('PATCH', { email }),
+    )
 }

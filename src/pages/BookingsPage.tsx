@@ -1,269 +1,118 @@
-
-import { useState, type SubmitEvent } from 'react'
-import {
-    AlertCircle,
-    CheckCircle,
-    LoaderCircle,
-    Search,
-    Ticket,
-    Trash2,
-} from 'lucide-react'
-
-import {
-    cancelBooking,
-    getBookingsByEmail,
-} from '../services/flightApi'
-import type { FlightBooking } from '../types/flight'
+import { useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Search } from 'lucide-react'
+import BookingCard from '../components/BookingCard'
+import { cancelBooking, getBookingsByEmail } from '../services/flightApi'
+import type { Booking, BookingStatus } from '../types/flight'
 
 export default function BookingsPage() {
     const [email, setEmail] = useState('')
+    const [status, setStatus] = useState<BookingStatus | ''>('')
     const [searchedEmail, setSearchedEmail] = useState('')
-    const [bookings, setBookings] = useState<FlightBooking[]>([])
+    const [searchedStatus, setSearchedStatus] = useState<BookingStatus | ''>('')
+    const [bookings, setBookings] = useState<Booking[]>([])
     const [loading, setLoading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const [success, setSuccess] = useState<string | null>(null)
-    const [searched, setSearched] = useState(false)
+    const [confirmReference, setConfirmReference] = useState<string | null>(null)
+    const [feedback, setFeedback] = useState('')
+    const [error, setError] = useState('')
+    const busy = useRef(false)
 
-    const [cancellingId, setCancellingId] = useState<number | null>(null)
-    const [confirmId, setConfirmId] = useState<number | null>(null)
-
-    async function handleSearch(event: SubmitEvent<HTMLFormElement>) {
+    async function handleSearch(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
-
-        const searchEmail = email.trim()
-
+        if (busy.current || !email.trim()) return
+        busy.current = true
         setLoading(true)
-        setError(null)
-        setSuccess(null)
-        setSearched(false)
+        setError('')
+        setFeedback('')
+        setConfirmReference(null)
+        setSearchedEmail('')
         setBookings([])
-        setConfirmId(null)
-
         try {
-            const data = await getBookingsByEmail(searchEmail)
+            const data = await getBookingsByEmail(email.trim(), status || undefined)
             setBookings(data)
-            setSearchedEmail(searchEmail)
-            setSearched(true)
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Unable to retrieve bookings. Please try again.'
-            )
+            setSearchedEmail(email.trim())
+            setSearchedStatus(status)
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'Unable to find bookings.')
         } finally {
+            busy.current = false
             setLoading(false)
         }
     }
 
-    async function handleCancel(booking: FlightBooking) {
-        setCancellingId(booking.id)
-        setError(null)
-        setSuccess(null)
-
+    async function handleCancellation(booking: Booking) {
+        if (busy.current || !booking.cancellable || confirmReference !== booking.bookingReference) return
+        busy.current = true
+        setLoading(true)
+        setError('')
+        setFeedback('')
         try {
-            await cancelBooking(booking.id, searchedEmail)
-
-            setBookings((currentBookings) =>
-                currentBookings.filter((item) => item.id !== booking.id)
-            )
-
-            setSuccess(
-                `Flight ${booking.flightNumber} to ${booking.destination} has been cancelled.`
-            )
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Unable to cancel booking. Please try again.'
-            )
+            const cancelled = await cancelBooking(booking.bookingReference, searchedEmail)
+            setBookings(previous => searchedStatus === 'CONFIRMED'
+                ? previous.filter(b => b.bookingReference !== cancelled.bookingReference)
+                : previous.map(b => b.bookingReference === cancelled.bookingReference ? cancelled : b))
+            setFeedback('Booking ' + cancelled.bookingReference + ' has been cancelled. Its seats are available again.')
+        } catch (error) {
+            setError((error instanceof Error ? error.message : 'Unable to cancel booking.') +
+                ' Search again to check the booking status.')
+            setSearchedEmail('')
+            setBookings([])
         } finally {
-            setCancellingId(null)
-            setConfirmId(null)
+            setConfirmReference(null)
+            busy.current = false
+            setLoading(false)
         }
     }
 
     return (
         <section>
-            <div className="mb-8">
-                <h1 className="text-3xl font-bold text-slate-900">
-                    My Bookings
-                </h1>
-                <p className="mt-2 text-slate-600">
-                    Search for and manage your flight bookings.
-                </p>
-            </div>
-
-            <form
-                onSubmit={handleSearch}
-                className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
-            >
-                <label
-                    htmlFor="bookingEmail"
-                    className="mb-2 block text-sm font-medium text-slate-700"
-                >
-                    Passenger Email
-                </label>
-
-                <div className="flex flex-col gap-3 sm:flex-row">
-                    <input
-                        id="bookingEmail"
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        placeholder="name@example.com"
-                        disabled={loading || cancellingId !== null}
-                        className="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-                    />
-
-                    <button
-                        type="submit"
-                        disabled={loading || cancellingId !== null}
-                        className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                    >
-                        {loading ? (
-                            <LoaderCircle size={18} className="animate-spin" />
-                        ) : (
-                            <Search size={18} />
-                        )}
-                        {loading ? 'Searching...' : 'Find Bookings'}
-                    </button>
-                </div>
+            <h1 className="mb-2 text-3xl font-bold">My bookings</h1>
+            <p className="mb-5 text-slate-600">Find reservations by their contact email.</p>
+            <form onSubmit={handleSearch} className="panel mb-6">
+                <fieldset disabled={loading} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <label className="field flex-1">Contact email
+                        <input type="email" required maxLength={254} className="control" placeholder="name@example.com"
+                               value={email} onChange={e => setEmail(e.target.value)} />
+                    </label>
+                    <label className="field">Status
+                        <select className="control" value={status} onChange={e => setStatus(e.target.value as BookingStatus | '')}>
+                            <option value="">All statuses</option>
+                            <option value="CONFIRMED">Confirmed</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </label>
+                    <button className="btn btn-primary" type="submit"><Search size={18} /> {loading ? 'Please wait...' : 'Find bookings'}</button>
+                </fieldset>
             </form>
-
-            {error && (
-                <div
-                    role="alert"
-                    className="mb-6 flex items-center gap-2 rounded-lg bg-red-50 p-4 text-red-700"
-                >
-                    <AlertCircle size={20} />
-                    {error}
-                </div>
-            )}
-
-            {success && (
-                <div
-                    role="status"
-                    className="mb-6 flex items-center gap-2 rounded-lg bg-green-50 p-4 text-green-700"
-                >
-                    <CheckCircle size={20} />
-                    {success}
-                </div>
-            )}
-
-            {searched && bookings.length === 0 && (
-                <p className="text-slate-600">
-                    No bookings found for this email address.
-                </p>
-            )}
-
-            {searched && bookings.length > 0 && (
-                <div>
-                    <h2 className="mb-4 text-xl font-semibold text-slate-900">
-                        Your Bookings ({bookings.length})
-                    </h2>
-
-                    <div className="grid gap-4 md:grid-cols-2">
-                        {bookings.map((booking) => (
-                            <article
-                                key={booking.id}
-                                className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
-                            >
-                                <div className="mb-4 flex items-center gap-2">
-                                    <Ticket size={20} className="text-blue-600" />
-                                    <span className="font-semibold text-slate-900">
-                    {booking.flightNumber}
-                  </span>
-                                </div>
-
-                                <h3 className="mb-4 text-xl font-bold text-slate-900">
-                                    {booking.destination}
-                                </h3>
-
-                                <div className="space-y-2 text-sm text-slate-600">
-                                    <p>
-                                        <span className="font-medium">Passenger:</span>{' '}
-                                        {booking.passengerName}
-                                    </p>
-
-                                    <p>
-                                        <span className="font-medium">Departure:</span>{' '}
-                                        {new Date(booking.departureTime).toLocaleString()}
-                                    </p>
-
-                                    <p>
-                                        <span className="font-medium">Arrival:</span>{' '}
-                                        {new Date(booking.arrivalTime).toLocaleString()}
-                                    </p>
-
-                                    <p>
-                                        <span className="font-medium">Flight ID:</span>{' '}
-                                        {booking.id}
-                                    </p>
-                                </div>
-
-                                <div className="mt-5 border-t border-slate-100 pt-4">
-                                    <p className="text-xl font-bold text-blue-600">
-                                        {booking.price.toFixed(2)}
-                                    </p>
-                                </div>
-
-                                <div className="mt-4">
-                                    {confirmId === booking.id ? (
-                                        <div className="rounded-lg bg-red-50 p-4">
-                                            <p className="mb-3 text-sm font-medium text-red-800">
-                                                Are you sure you want to cancel this booking?
-                                            </p>
-
-                                            <div className="flex gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setConfirmId(null)}
-                                                    disabled={cancellingId !== null}
-                                                    className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                                                >
-                                                    Keep Booking
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={() => void handleCancel(booking)}
-                                                    disabled={cancellingId !== null}
-                                                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                                                >
-                                                    {cancellingId === booking.id && (
-                                                        <LoaderCircle
-                                                            size={16}
-                                                            className="animate-spin"
-                                                        />
-                                                    )}
-                                                    {cancellingId === booking.id
-                                                        ? 'Cancelling...'
-                                                        : 'Confirm Cancel'}
-                                                </button>
-                                            </div>
+            {error && <p role="alert" className="error mb-4">{error}</p>}
+            {feedback && <p role="status" className="success mb-4">{feedback}</p>}
+            {searchedEmail && <div>
+                <h2 className="mb-3 font-semibold">{bookings.length} reservation(s) for {searchedEmail}</h2>
+                {!bookings.length && <p className="panel text-slate-600">No bookings found for this search.</p>}
+                <div className="grid gap-4 lg:grid-cols-2">
+                    {bookings.map(booking => (
+                        <article key={booking.bookingId} className="panel">
+                            <BookingCard booking={booking} />
+                            <div className="mt-4 border-t border-slate-100 pt-4">
+                                {confirmReference === booking.bookingReference ? (
+                                    <div className="space-y-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                                        <p>Cancel reservation {booking.bookingReference} for all {booking.passengerCount} traveller(s)?</p>
+                                        <div className="flex flex-wrap gap-2">
+                                            <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => setConfirmReference(null)}>Keep booking</button>
+                                            <button type="button" className="btn btn-danger" disabled={loading} onClick={() => void handleCancellation(booking)}>
+                                                {loading ? 'Cancelling...' : 'Confirm cancellation'}
+                                            </button>
                                         </div>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setConfirmId(booking.id)
-                                                setError(null)
-                                                setSuccess(null)
-                                            }}
-                                            disabled={cancellingId !== null}
-                                            className="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-3 font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-                                        >
-                                            <Trash2 size={18} />
-                                            Cancel Booking
-                                        </button>
-                                    )}
-                                </div>
-                            </article>
-                        ))}
-                    </div>
+                                    </div>
+                                ) : <button type="button" className="btn btn-secondary" disabled={!booking.cancellable || loading}
+                                            onClick={() => { setConfirmReference(booking.bookingReference); setFeedback(''); setError('') }}>
+                                    {booking.cancellable ? 'Cancel booking' : 'Not cancellable'}
+                                </button>}
+                            </div>
+                        </article>
+                    ))}
                 </div>
-            )}
+            </div>}
         </section>
     )
 }

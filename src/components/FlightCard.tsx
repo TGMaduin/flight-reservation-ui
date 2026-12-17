@@ -1,157 +1,53 @@
+import { Plane } from 'lucide-react'
+import type { FlightSearchResult } from '../types/flight'
+import { cabinLabel, formatDate, formatDuration, localTime, money } from '../utils/flightDates'
 
-import {
-    Clock3,
-    MapPin,
-    Plane,
-    PlaneTakeoff,
-    Ticket,
-} from 'lucide-react'
-
-import type { Flight, AvailableFlight } from '../types/flight'
-
-interface FlightCardProps {
-    flight: Flight | AvailableFlight
-    onBook?: (flight: AvailableFlight) => void
+interface Props {
+    flight: FlightSearchResult
+    onSelect: () => void
+    compact?: boolean
+    disabled?: boolean
 }
 
-function formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-    })
-}
-
-function formatTime(dateString: string): string {
-    return new Date(dateString).toLocaleTimeString('en-GB', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-    })
-}
-
-function formatDuration(departure: string, arrival: string): string {
-    const departureTime = new Date(departure).getTime()
-    const arrivalTime = new Date(arrival).getTime()
-
-    const totalMinutes = Math.round(
-        (arrivalTime - departureTime) / 60000
-    )
-
-    const hours = Math.floor(totalMinutes / 60)
-    const minutes = totalMinutes % 60
-
-    return `${hours}h ${minutes.toString().padStart(2, '0')}m`
-}
-
-export default function FlightCard({ flight, onBook }: FlightCardProps) {
-    const status = 'status' in flight ? flight.status : 'AVAILABLE'
-    const isAvailable = status === 'AVAILABLE'
-
+export default function FlightCard({ flight, onSelect, compact = false, disabled = false }: Props) {
     return (
-        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md md:p-6">
-            <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] md:items-center md:gap-6">
-
-                {/* Flight identity and destination */}
-                <div className="min-w-0">
-                    <div className="mb-3 flex items-center gap-2">
-                        <PlaneTakeoff size={18} className="text-blue-600" />
-
-                        <span className="text-sm font-semibold text-slate-600">
-              {flight.flightNumber}
-            </span>
-
-                        <span
-                            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                                isAvailable
-                                    ? 'bg-green-100 text-green-700'
-                                    : 'bg-slate-100 text-slate-600'
-                            }`}
-                        >
-              {isAvailable ? 'Available' : 'Booked'}
-            </span>
+        <article className={'rounded-xl border border-slate-200 bg-white shadow-sm ' + (compact ? 'p-3' : 'p-5')}>
+            <div className="mb-3 flex items-center justify-between gap-2 text-xs text-slate-600">
+                <span className="font-semibold text-slate-800">{flight.airline.name} · {flight.flightNumber}</span>
+                <span>{formatDate(flight.departureLocalTime, true)}</span>
+            </div>
+            <div className={compact ? 'space-y-3' : 'grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_auto]'}>
+                <div>
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                        <div>
+                            <p className="text-xl font-bold tabular-nums">{localTime(flight.departureLocalTime)}</p>
+                            <p className="text-sm font-semibold">{flight.departureAirport.iataCode} <span className="font-normal text-slate-500">{flight.departureAirport.city}</span></p>
+                        </div>
+                        <div className="flex flex-col items-center text-xs text-slate-500">
+                            {formatDuration(flight.durationMinutes)}
+                            <Plane className="my-1 text-slate-400" size={18} />
+                            Direct
+                        </div>
+                        <div className="text-right">
+                            <p className="text-xl font-bold tabular-nums">{localTime(flight.arrivalLocalTime)}</p>
+                            <p className="text-sm font-semibold">{flight.arrivalAirport.iataCode} <span className="font-normal text-slate-500">{flight.arrivalAirport.city}</span></p>
+                            {flight.arrivalLocalTime.slice(0, 10) !== flight.departureLocalTime.slice(0, 10) &&
+                                <p className="text-xs text-slate-500">{formatDate(flight.arrivalLocalTime, true)}</p>}
+                        </div>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                        <MapPin size={18} className="shrink-0 text-slate-400" />
-
-                        <h2 className="text-2xl font-bold text-slate-900">
-                            {flight.destination}
-                        </h2>
-                    </div>
+                    <p className="mt-3 text-xs text-slate-500">{flight.aircraftType} · {cabinLabel(flight.cabinClass)} · {flight.availableSeats} seats left · Local times</p>
                 </div>
-
-                {/* Flight schedule */}
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                <div className={compact ? 'flex items-center justify-between gap-2 border-t border-slate-100 pt-3' : 'flex min-w-45 flex-col items-end gap-2 border-slate-100 lg:border-l lg:pl-5'}>
                     <div>
-                        <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-                            Departure
-                        </p>
-
-                        <p className="text-xl font-bold text-slate-900">
-                            {formatTime(flight.departureTime)}
-                        </p>
-
-                        <p className="mt-1 text-xs text-slate-500">
-                            {formatDate(flight.departureTime)}
-                        </p>
+                        <p className="text-xl font-bold text-slate-900">{money(flight.totalPrice, flight.currency)}</p>
+                        <p className="text-xs text-slate-500">{money(flight.pricePerPassenger, flight.currency)} each · {flight.passengerCount} traveller(s)</p>
                     </div>
-
-                    <div className="flex min-w-20 flex-col items-center gap-2">
-                        <div className="flex items-center gap-1 text-xs text-slate-500">
-                            <Clock3 size={13} />
-                            {formatDuration(
-                                flight.departureTime,
-                                flight.arrivalTime
-                            )}
-                        </div>
-
-                        <div className="flex w-full items-center gap-1 text-blue-400">
-                            <div className="h-px flex-1 bg-blue-200" />
-                            <Plane size={17} />
-                            <div className="h-px flex-1 bg-blue-200" />
-                        </div>
-                    </div>
-
-                    <div className="text-right">
-                        <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-                            Arrival
-                        </p>
-
-                        <p className="text-xl font-bold text-slate-900">
-                            {formatTime(flight.arrivalTime)}
-                        </p>
-
-                        <p className="mt-1 text-xs text-slate-500">
-                            {formatDate(flight.arrivalTime)}
-                        </p>
-                    </div>
-                </div>
-
-                {/* Price and booking action */}
-                <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 md:flex-col md:items-end md:justify-center md:border-t-0 md:border-l md:py-1 md:pl-6">
-                    <div className="md:text-right">
-                        <p className="mb-1 text-xs text-slate-500">
-                            Ticket price
-                        </p>
-
-                        <p className="text-2xl font-bold text-blue-600">
-                            {flight.price.toFixed(2)}
-                        </p>
-                    </div>
-
-                    {onBook && isAvailable && (
-                        <button
-                            type="button"
-                            onClick={() => onBook(flight)}
-                            className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                        >
-                            <Ticket size={18} />
-                            Book Flight
-                        </button>
-                    )}
+                    <button type="button" className="btn btn-primary" disabled={disabled || (compact && !flight.bookable)} onClick={onSelect}>
+                        {compact ? (flight.bookable ? 'Book' : 'Unavailable') : 'View cabins'}
+                    </button>
                 </div>
             </div>
+            {!flight.bookable && !compact && <p className="mt-2 text-xs text-amber-700">Not enough seats in this cabin. Other cabins may be available.</p>}
         </article>
     )
 }

@@ -1,43 +1,27 @@
-
 @import "tailwindcss";
 
-.price-range-input {
-    pointer-events: none;
-    appearance: none;
-    background: transparent;
+@layer base {
+    body {
+        @apply m-0 bg-slate-50 text-slate-900 antialiased;
+        font-family: system-ui, -apple-system, sans-serif;
+    }
+    button:not(:disabled) { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    button:focus-visible, a:focus-visible, summary:focus-visible {
+        @apply outline-2 outline-offset-2 outline-blue-500;
+    }
 }
 
-.price-range-input::-webkit-slider-thumb {
-    appearance: none;
-    pointer-events: auto;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    border: 3px solid white;
-    background: #2563eb;
-    box-shadow: 0 0 0 1px #2563eb;
-    cursor: grab;
-}
-
-.price-range-input::-moz-range-thumb {
-    pointer-events: auto;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 3px solid white;
-    background: #2563eb;
-    box-shadow: 0 0 0 1px #2563eb;
-    cursor: grab;
-}
-
-.price-range-input:focus-visible {
-    outline: none;
-}
-
-.price-range-input:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px #bfdbfe;
-}
-
-.price-range-input:focus-visible::-moz-range-thumb {
-    box-shadow: 0 0 0 4px #bfdbfe;
+@layer components {
+    .panel { @apply rounded-xl border border-slate-200 bg-white p-5 shadow-sm; }
+    .field { @apply flex min-w-0 flex-col gap-1.5 text-sm font-medium text-slate-700; }
+    .control {
+        @apply w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100;
+    }
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors; }
+    .btn-primary { @apply bg-blue-600 text-white hover:bg-blue-700; }
+    .btn-secondary { @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-100; }
+    .btn-danger { @apply bg-red-600 text-white hover:bg-red-700; }
+    .error { @apply rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800; }
+    .success { @apply rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800; }
 }

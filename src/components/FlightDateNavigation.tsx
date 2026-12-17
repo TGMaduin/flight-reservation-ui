@@ -1,88 +1,61 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import type { CalendarPrice } from '../types/flight'
+import { addDays, calendarDates, formatDate, money, today } from '../utils/flightDates'
 
-import {
-    CalendarDays,
-    ChevronLeft,
-    ChevronRight,
-} from 'lucide-react'
-
-import {
-    changeDate,
-    formatFlightDate,
-} from '../utils/flightDates'
-
-interface FlightDateNavigationProps {
+interface Props {
+    calendar: CalendarPrice[]
     selectedDate: string
     onDateChange: (date: string) => void
+    disabled: boolean
 }
 
-export default function FlightDateNavigation({
-                                                 selectedDate,
-                                                 onDateChange,
-                                             }: FlightDateNavigationProps) {
-    function handlePreviousDay() {
-        onDateChange(changeDate(selectedDate, -1))
-    }
-
-    function handleNextDay() {
-        onDateChange(changeDate(selectedDate, 1))
-    }
+export default function FlightDateNavigation({ calendar, selectedDate, onDateChange, disabled }: Props) {
+    const earliestDate = today()
+    const dates = calendarDates(selectedDate, earliestDate)
 
     return (
-        <div className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-                <button
-                    type="button"
-                    onClick={handlePreviousDay}
-                    aria-label="Previous day"
-                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                    <ChevronLeft size={18} />
-                    <span className="hidden sm:inline">Previous</span>
-                </button>
-
-                <div className="text-center">
-                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                        Departure date
-                    </p>
-
-                    <h2 className="mt-1 text-sm font-bold text-slate-900 sm:text-lg">
-                        {formatFlightDate(selectedDate)}
-                    </h2>
+        <section className="panel mb-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">
+                    Departure dates <span className="text-xs font-normal text-slate-500">· lowest price per traveller</span>
+                </h2>
+                <div className="flex gap-2">
+                    <button type="button" className="btn btn-secondary"
+                            disabled={disabled || selectedDate <= earliestDate}
+                            aria-label="Previous day"
+                            onClick={() => onDateChange(addDays(selectedDate, -1))}>
+                        <ChevronLeft size={18} />
+                        Previous day
+                    </button>
+                    <button type="button" className="btn btn-secondary" disabled={disabled}
+                            aria-label="Next day"
+                            onClick={() => onDateChange(addDays(selectedDate, 1))}>
+                        Next day
+                        <ChevronRight size={18} />
+                    </button>
                 </div>
-
-                <button
-                    type="button"
-                    onClick={handleNextDay}
-                    aria-label="Next day"
-                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                    <span className="hidden sm:inline">Next</span>
-                    <ChevronRight size={18} />
-                </button>
             </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 pt-4">
-                <CalendarDays size={18} className="text-blue-600" />
-
-                <label
-                    htmlFor="departureDate"
-                    className="text-sm font-medium text-slate-600"
-                >
-                    Jump to date:
-                </label>
-
-                <input
-                    id="departureDate"
-                    type="date"
-                    value={selectedDate}
-                    onChange={(event) => {
-                        if (event.target.value) {
-                            onDateChange(event.target.value)
-                        }
-                    }}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-                />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+                {dates.map(date => {
+                    const day = calendar.find(item => item.date === date)
+                    const active = date === selectedDate
+                    return (
+                        <button type="button" key={date} disabled={disabled || date < earliestDate}
+                                aria-pressed={active}
+                                onClick={() => { if (!active) onDateChange(date) }}
+                                className={'rounded-lg border p-3 text-left text-sm ' + (active
+                                    ? 'border-blue-600 bg-blue-50 text-blue-800'
+                                    : 'border-slate-200 hover:bg-slate-50')}>
+                            <span className="block text-xs">{formatDate(date)}</span>
+                            <strong className="mt-1 block">{day?.lowestPricePerPassenger == null
+                                ? '—' : money(day.lowestPricePerPassenger, day.currency)}</strong>
+                            <span className="text-xs text-slate-500">
+                                {day ? day.availableFlights + ' available' : disabled ? 'Loading prices…' : 'Price unavailable'}
+                            </span>
+                        </button>
+                    )
+                })}
             </div>
-        </div>
+        </section>
     )
 }
