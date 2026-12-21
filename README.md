@@ -4,6 +4,31 @@ React and TypeScript frontend for the Lexicon Java Fullstack final project. Sear
 
 **Backend:** [G62-ProjectTest-FlightBooking-API](https://github.com/TGMaduin/G62-ProjectTest-FlightBooking-API)
 
+## Screenshots
+
+### Flight search
+
+Search by airport, city or country, compare departure dates and
+prices, and refine results using advanced filters.
+
+![Flight search interface](docs/screenshots/flight-search.png)
+
+### AI Flight Assistant
+
+Search for flights using natural language. The assistant interacts
+with the backend and presents structured, interactive flight cards
+alongside its conversational responses.
+
+![AI-assisted flight search](docs/screenshots/ai-assistant.png)
+
+### AI-assisted booking
+
+The assistant collects the required contact details and prepares
+a booking for review. No reservation is created until the user
+explicitly confirms the pending action.
+
+![AI-assisted booking with explicit user confirmation](docs/screenshots/booking-confirmation.png)
+
 ## Technology
 
 React, TypeScript, Vite, Tailwind CSS, React Router and Lucide icons.
